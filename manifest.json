@@ -1,0 +1,13 @@
+{
+  "name": "Milo's Apple Dash",
+  "short_name": "Milo Dash",
+  "description": "A 100-level cat runner game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#bfe9ff",
+  "theme_color": "#bfe9ff",
+  "icons": [{ "src": "cat-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
+
