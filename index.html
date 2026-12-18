@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#bfe9ff">
+  <meta name="description" content="Help Milo the cat dodge obstacles and collect apples in a colorful 100-level runner game.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="cat-icon.svg" type="image/svg+xml">
+  <title>Milo's Apple Dash</title>
+  <style>
+    :root { color-scheme: light; --ink:#263449; --card:#fffdf5; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:18px; background:linear-gradient(150deg,#d9f3ff,#e9e4ff 55%,#fff1d6); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); }
+    .app { width:min(100%,1000px); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 10px; }
+    h1 { margin:0; font-size:clamp(20px,4vw,30px); letter-spacing:-.03em; }
+    .buttons { display:flex; gap:8px; }
+    button { border:0; border-radius:999px; background:#fff; color:var(--ink); padding:10px 15px; font-weight:700; box-shadow:0 3px 12px #23334b20; cursor:pointer; }
+    button:active { transform:translateY(1px); }
+    .stage { overflow:hidden; border:4px solid #fff; border-radius:20px; background:#bfe9ff; box-shadow:0 18px 55px #283d6030; }
+    canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; touch-action:none; }
+    .help { text-align:center; margin:10px 4px 0; color:#48556a; font-size:14px; }
+    .install-note { color:#59657a; font-size:12px; text-align:center; margin-top:5px; }
+    @media(max-width:560px) { body { padding:10px; align-items:flex-start; padding-top:max(10px,env(safe-area-inset-top)); } header { align-items:flex-start; } button { padding:9px 11px; font-size:13px; } .help {font-size:12px;} }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header><h1>🐾 Milo's Apple Dash</h1><div class="buttons"><button id="soundButton" aria-label="Toggle sound">🔊 Sound</button><button id="installButton" hidden>Install app</button></div></header>
+    <div class="stage"><canvas id="game" width="800" height="450" aria-label="Milo's cat running game"></canvas></div>
+    <div class="help">Tap the game, press <b>Space</b>, or press <b>↑</b> to jump. Tap/press again in midair for a second jump.</div>
+    <div class="install-note">Collect 15 apples for a new cat skin. The scenery changes every 10 levels. Your progress saves on this device.</div>
+  </main>
+<script>
+(() => {
+  const W=800,H=450,G=360,CAT_X=120,MAX_LEVEL=100,BASE_TARGET=10;
+  const skins=[
+    ["Ginger","#e99a5a","#9c572f","#f2ad70"],["Midnight","#555d7b","#30364b","#eeeaf0"],
+    ["Snow","#f4f0e8","#a8a9b2","#ffffff"],["Mint","#75c9a1","#347c62","#c3f0d7"],
+    ["Rose","#e989a8","#9c4f70","#ffd2df"],["Violet","#9b78d1","#594082","#d9c8f5"],
+    ["Golden","#e8bc45","#94752a","#ffe89a"],["Ocean","#56a9d8","#30668d","#b8e6ff"],
+    ["Cocoa","#95644c","#593b32","#d2a78e"],["Cloud","#d8dce5","#777f91","#ffffff"]
+  ];
+  const places=[
+    ["Green Park","#bfe9ff","#fff","#9edb9b","#8bd18b","#73bf68","#4b9c54","#a9df7d","#ffd36b"],
+    ["Sunny Beach","#91e5ff","#fffdf1","#ffe5a1","#f4d48a","#efcb6d","#ceaa4f","#fff1b6","#ffcf62"],
+    ["Purple Dusk","#bb9ce6","#fff1ff","#9b83ce","#8069b5","#66588f","#544677","#bba8e3","#fff0b3"],
+    ["Snowy Hills","#cdefff","#fff","#eaf8ff","#d3edf5","#dcecf4","#a8d1e4","#fff","#fff9ce"],
+    ["Candy Meadow","#ffc6e0","#fff4fa","#f2a8c5","#dd8fb4","#a6d98f","#79b36a","#d9f3a0","#fff0a8"],
+    ["Deep Forest","#b5d8bc","#ecf4db","#6caa79","#4e8b63","#43734c","#2e613b","#8ec278","#ffe49a"],
+    ["Desert Sunset","#ffce91","#fff1cb","#e6a95e","#d88a4e","#dcaa5a","#bd8240","#f3d18a","#fff0a2"],
+    ["Ocean Coast","#82dfff","#eefbff","#8fdbbd","#5bb99f","#d9bd77","#bb9856","#f5e2a3","#fff2b5"],
+    ["Autumn Park","#ffcca7","#fff2db","#d58e60","#bc694c","#a57446","#805330","#cfaa69","#ffd45f"],
+    ["Starry Night","#19264f","#cad4ff","#574b89","#413b70","#354262","#242d4e","#7da1d6","#f6f0bf"]
+  ];
+  const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+  const installButton=document.getElementById('installButton');
+  let deferredInstall=null, soundOn=false, audio=null;
+  let p=load();
+  let level=p.level, cleared=p.cleared, apples=p.apples, unlocked=Math.min(skins.length,Math.max(1,p.unlocked,1+Math.floor(p.apples/15))), skin=Math.min(unlocked-1,p.skin);
+  let catY=G, vy=0, jumps=2, obstacles=[], fruit=[], frame=0, spawn=72, fruitSpawn=140, state=(cleared>=target())?'level':'play', last=0, groundOffset=0;
+  function load(){try{return JSON.parse(localStorage.getItem('miloAppleDash')||'{}')}catch{return {}}}
+  function save(){try{localStorage.setItem('miloAppleDash',JSON.stringify({level,cleared,apples,unlocked,skin}))}catch{}}
+  function target(){return BASE_TARGET+level-1}
+  function speed(){return 6+(level-1)*.12}
+  function place(){return places[Math.floor((level-1)/10)%places.length]}
+  function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.width*9/16*d);ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)}
+  new ResizeObserver(resize).observe(canvas); resize();
+  function jump(){
+    if(state==='over'){level=1;cleared=0;obstacles=[];fruit=[];catY=G;vy=0;jumps=2;spawn=72;fruitSpawn=140;state='play';save();return}
+    if(state==='level'){if(level>=MAX_LEVEL){level=1;cleared=0;apples=0;unlocked=Math.max(1,Math.min(skins.length,1+Math.floor(apples/15)));skin=0;state='play'}else{level++;cleared=0;obstacles=[];fruit=[];spawn=72;fruitSpawn=120;state='play'}save();return}
+    if(jumps>0){vy=-17;jumps--;beep(520,.06)}
+  }
+  canvas.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+  window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)jump()}});
+  document.getElementById('soundButton').onclick=()=>{soundOn=!soundOn;document.getElementById('soundButton').textContent=soundOn?'🔊 Sound':'🔇 Sound'};
+  function beep(f,d){if(!soundOn)return;try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.045;o.connect(g);g.connect(audio.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.stop(audio.currentTime+d)}catch{}}
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;installButton.hidden=false});
+  installButton.onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;installButton.hidden=true};
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+  window.addEventListener('pagehide',save);
+  function roundedRect(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+  function drawBackground(){
+    const b=place();ctx.fillStyle=b[1];ctx.fillRect(0,0,W,H);ctx.fillStyle=b[8];ctx.beginPath();ctx.arc(700,98,27,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=b[2];for(const [x,y,s] of [[620,65,1],[660,50,.8],[695,66,.7]]){ctx.beginPath();ctx.arc(x,y,23*s,Math.PI,0);ctx.arc(x+28*s,y-7*s,29*s,Math.PI,0);ctx.arc(x+54*s,y,22*s,Math.PI,0);ctx.fill()}
+    if(b[0]==='Starry Night'){ctx.fillStyle='#e7eaff';for(let i=0;i<44;i++){let x=(i*137+31)%W,y=(i*71+19)%240;ctx.fillRect(x,y,2,2)}}
+    ctx.fillStyle=b[3];ctx.beginPath();ctx.ellipse(80,360,205,112,0,Math.PI,Math.PI*2);ctx.ellipse(350,365,220,105,0,Math.PI,Math.PI*2);ctx.ellipse(690,360,230,120,0,Math.PI,Math.PI*2);ctx.fill();
+    ctx.fillStyle=b[4];ctx.beginPath();ctx.ellipse(310,380,190,98,0,Math.PI,Math.PI*2);ctx.fill();
+    ctx.fillStyle=b[5];ctx.fillRect(0,G,W,H-G);ctx.fillStyle=b[6];ctx.fillRect(0,G,W,9);
+    ctx.strokeStyle=b[7];ctx.lineWidth=3;for(let x=-55+(groundOffset%55);x<W;x+=55){ctx.beginPath();ctx.moveTo(x,G+28);ctx.lineTo(x+16,G+24);ctx.stroke()}
+  }
+  function drawCat(){
+    const [name,coat,outline,face]=skins[skin];let x=CAT_X,y=catY;
+    ctx.lineWidth=7;ctx.strokeStyle=outline;ctx.beginPath();ctx.arc(x-31,y-27,19,.1,Math.PI*1.8);ctx.stroke();
+    ctx.fillStyle=coat;ctx.strokeStyle=outline;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x-2,y-28,29,19,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-20,y-42);ctx.lineTo(x-17,y-67);ctx.lineTo(x-2,y-48);ctx.closePath();ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(x+5,y-48);ctx.lineTo(x+23,y-67);ctx.lineTo(x+24,y-39);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=face;ctx.beginPath();ctx.ellipse(x+2,y-26,23,19,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#263449';ctx.beginPath();ctx.arc(x-8,y-33,2.5,0,7);ctx.arc(x+11,y-33,2.5,0,7);ctx.fill();
+    ctx.fillStyle='#d56c76';ctx.beginPath();ctx.moveTo(x+2,y-26);ctx.lineTo(x-2,y-22);ctx.lineTo(x+6,y-22);ctx.fill();
+    ctx.strokeStyle=outline;ctx.lineWidth=4;const swing=Math.sin(frame*.55)*(catY===G?5:1);for(const [a,b] of [[-18,-20+swing],[15,17-swing]]){ctx.beginPath();ctx.moveTo(x+a,y-12);ctx.lineTo(x+b,y-2);ctx.stroke()}
+  }
+  function addObstacle(){const kind=['box','cone','puddle'][Math.floor(Math.random()*3)],w=kind==='puddle'?58:40,h=kind==='box'?38:kind==='cone'?43:15;obstacles.push({kind,x:W+25,w,h,y:G-h})}
+  function drawObstacle(o){if(o.kind==='box'){roundedRect(o.x,o.y,o.w,38,3,'#bd7650');ctx.strokeStyle='#754a38';ctx.strokeRect(o.x,o.y,o.w,38);ctx.strokeStyle='#d69a72';ctx.beginPath();ctx.moveTo(o.x+5,o.y+8);ctx.lineTo(o.x+30,o.y+30);ctx.stroke()}else if(o.kind==='cone'){ctx.fillStyle='#ff914d';ctx.strokeStyle='#c85e37';ctx.beginPath();ctx.moveTo(o.x,o.y+o.h);ctx.lineTo(o.x+20,o.y);ctx.lineTo(o.x+40,o.y+o.h);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.fillRect(o.x+9,o.y+25,22,5)}else{ctx.fillStyle='#5596cf';ctx.strokeStyle='#3575ae';ctx.beginPath();ctx.ellipse(o.x+29,G-4,29,9,0,0,Math.PI*2);ctx.fill();ctx.stroke()}}
+  function addApple(){fruit.push({x:W+20,y:G-(32+Math.random()*38),phase:Math.random()*Math.PI*2})}
+  function drawApple(a){const pulse=Math.sin(frame*.28+a.phase)>0;ctx.fillStyle=pulse?'#ff263a':'#ff9aa5';ctx.strokeStyle='#a7192b';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a.x,a.y,12,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.strokeStyle='#70422e';ctx.beginPath();ctx.moveTo(a.x,a.y-10);ctx.lineTo(a.x+1,a.y-18);ctx.stroke();ctx.fillStyle='#398c48';ctx.beginPath();ctx.ellipse(a.x+6,a.y-12,6,3,-.7,0,Math.PI*2);ctx.fill()}
+  function overlaps(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+  function drawHud(){ctx.fillStyle='#263449';ctx.font='bold 17px system-ui';ctx.fillText(`OBSTACLES ${cleared} / ${target()}`,18,25);ctx.font='bold 13px system-ui';ctx.fillText(`LEVEL ${level} / ${MAX_LEVEL}  •  ${place()[0]}`,18,47);ctx.fillStyle='#a92e3d';ctx.fillText(`APPLES ${apples}  •  ${skins[skin][0]} ${skin+1}/${skins.length}  •  NEXT SKIN IN ${unlocked<skins.length?15-apples%15:0}`,18,68)}
+  function drawOverlay(title,line,sub,color){ctx.fillStyle='#fffdf5';ctx.strokeStyle='#38516b';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(150,138,500,170,12);ctx.fill();ctx.stroke();ctx.textAlign='center';ctx.fillStyle=color;ctx.font='bold 27px system-ui';ctx.fillText(title,400,185);ctx.fillStyle='#263449';ctx.font='17px system-ui';ctx.fillText(line,400,225);ctx.font='14px system-ui';ctx.fillText(sub,400,266);ctx.textAlign='left'}
+  function update(dt){if(state!=='play')return;const k=dt/16.667;frame+=k;groundOffset=(groundOffset+speed()*k)%55;vy+=.62*k;catY+=vy*k;if(catY>=G){catY=G;vy=0;jumps=2}
+    spawn-=k;if(spawn<=0){addObstacle();spawn= Math.max(36,82-Math.min(18,Math.floor((level-1)/4)))+Math.random()*24}
+    fruitSpawn-=k;if(fruitSpawn<=0){addApple();fruitSpawn=180+Math.random()*100}
+    const catBox={x:CAT_X-18,y:catY-44,w:36,h:44};
+    for(let i=obstacles.length-1;i>=0;i--){const o=obstacles[i];o.x-=speed()*k;const box={x:o.x+5,y:o.y+3,w:o.w-10,h:o.h-3};if(overlaps(catBox,box)){state='over';beep(120,.2);save();return}if(o.x+o.w<0){obstacles.splice(i,1);cleared++;save();if(cleared>=target()){state='level';save();return}}}
+    for(let i=fruit.length-1;i>=0;i--){const a=fruit[i];a.x-=speed()*k;if(overlaps(catBox,{x:a.x-11,y:a.y-12,w:22,h:25})){fruit.splice(i,1);apples++;const n=Math.min(skins.length,1+Math.floor(apples/15));if(n>unlocked){unlocked=n;skin=n-1;beep(880,.16)}save()}else if(a.x<-20)fruit.splice(i,1)}
+  }
+  function render(){drawBackground();for(const o of obstacles)drawObstacle(o);for(const a of fruit)drawApple(a);drawCat();drawHud();if(state==='over')drawOverlay('OH NO, MILO!',`You reached level ${level} and ate ${apples} apples`,'Tap, Space, or ↑ to try again','#b85245');if(state==='level')drawOverlay(level>=MAX_LEVEL?'YOU DID IT, MILO!':`LEVEL ${level} COMPLETE!`,level>=MAX_LEVEL?'All 100 levels complete!':`Next up: level ${level+1}`, 'Tap, Space, or ↑ to continue','#3b8b57')}
+  function loop(t){const dt=Math.min(40,t-(last||t));last=t;update(dt);render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
+
