@@ -22,6 +22,9 @@
     canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; touch-action:none; }
     .help { text-align:center; margin:10px 4px 0; color:#48556a; font-size:14px; }
     .install-note { color:#59657a; font-size:12px; text-align:center; margin-top:5px; }
+    .sensor { margin:14px auto 0; padding:12px; border-radius:16px; background:#ffffffaa; text-align:center; }
+    .sensor .buttons { justify-content:center; flex-wrap:wrap; margin-top:8px; }
+    #sensorStatus { font-size:13px; color:#48556a; margin-top:6px; }
     @media(max-width:560px) { body { padding:10px; align-items:flex-start; padding-top:max(10px,env(safe-area-inset-top)); } header { align-items:flex-start; } button { padding:9px 11px; font-size:13px; } .help {font-size:12px;} }
   </style>
 </head>
@@ -31,6 +34,11 @@
     <div class="stage"><canvas id="game" width="800" height="450" aria-label="Milo's cat running game"></canvas></div>
     <div class="help">Tap the game, press <b>Space</b>, or press <b>↑</b> to jump. Tap/press again in midair for a second jump.</div>
     <div class="install-note">Collect 15 apples for a new cat skin. The scenery changes every 10 levels. Your progress saves on this device.</div>
+    <section class="sensor" aria-label="Ultrasonic sensor controls">
+      <b>Ultrasonic controller</b>
+      <div class="buttons"><button id="usbSensor">Connect USB</button><button id="bleSensor">Connect Bluetooth</button><button id="disconnectSensor" hidden>Disconnect</button></div>
+      <div id="sensorStatus" role="status">Sensor disconnected. Tap or use Space to play.</div>
+    </section>
   </main>
 <script>
 (() => {
@@ -72,6 +80,7 @@
     if(state==='level'){if(level>=MAX_LEVEL){level=1;cleared=0;apples=0;unlocked=Math.max(1,Math.min(skins.length,1+Math.floor(apples/15)));skin=0;state='play'}else{level++;cleared=0;obstacles=[];fruit=[];spawn=72;fruitSpawn=120;state='play'}save();return}
     if(jumps>0){vy=-17;jumps--;beep(520,.06)}
   }
+  window.miloJump=jump;
   canvas.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
   window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)jump()}});
   document.getElementById('soundButton').onclick=()=>{soundOn=!soundOn;document.getElementById('soundButton').textContent=soundOn?'🔊 Sound':'🔇 Sound'};
@@ -118,6 +127,7 @@
   function loop(t){const dt=Math.min(40,t-(last||t));last=t;update(dt);render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 })();
 </script>
+<script src="sensor.js"></script>
 </body>
 </html>
 
