@@ -58,7 +58,7 @@
   const installButton=document.getElementById('installButton');
   let deferredInstall=null, soundOn=false, audio=null;
   let p=load();
-  let level=p.level, cleared=p.cleared, apples=p.apples, unlocked=Math.min(skins.length,Math.max(1,p.unlocked,1+Math.floor(p.apples/15))), skin=Math.min(unlocked-1,p.skin);
+  // A new browser has no saved game yet. Start with valid values so drawing works immediately.\n  let level=Math.max(1,Math.min(MAX_LEVEL,Number(p.level)||1));\n  let cleared=Math.max(0,Number(p.cleared)||0);\n  let apples=Math.max(0,Number(p.apples)||0);\n  let unlocked=Math.min(skins.length,Math.max(1,Number(p.unlocked)||1,1+Math.floor(apples/15)));\n  let skin=Math.max(0,Math.min(unlocked-1,Number(p.skin)||0));
   let catY=G, vy=0, jumps=2, obstacles=[], fruit=[], frame=0, spawn=72, fruitSpawn=140, state=(cleared>=target())?'level':'play', last=0, groundOffset=0;
   function load(){try{return JSON.parse(localStorage.getItem('miloAppleDash')||'{}')}catch{return {}}}
   function save(){try{localStorage.setItem('miloAppleDash',JSON.stringify({level,cleared,apples,unlocked,skin}))}catch{}}
